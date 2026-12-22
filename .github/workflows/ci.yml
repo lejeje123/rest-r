@@ -1,0 +1,80 @@
+name: C++ build and tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libsqlite3-dev
+      - name: Build REST server
+        run: |
+          cmake -S . -B build
+          cmake --build build --parallel 2
+      - name: Run 33 individual tests
+        run: |
+          g++ -std=c++17 -Wall -Wextra -pedantic tests/test_variant_mine.cpp -o build/test_variant
+          ./build/test_variant
+      - name: Check HTTP calculations and 53 built-in tests
+        shell: bash
+        run: |
+          # Start with a separate, temporary database on loopback.
+          server="$PWD/build/rest_server"
+          runtime="$(mktemp -d)"
+          cd "$runtime"
+          "$server" > server.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          python3 - <<'PY'
+          import json, time, urllib.request
+
+          base = "http://127.0.0.1:8080"
+
+          def request(path, body=None, token=None):
+              headers = {"Content-Type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              data = None if body is None else json.dumps(body).encode()
+              req = urllib.request.Request(base + path, data=data, headers=headers)
+              with urllib.request.urlopen(req, timeout=5) as response:
+                  return json.load(response)
+
+          for attempt in range(40):
+              try:
+                  assert request("/health")["status"] == "ok"
+                  break
+              except (OSError, ValueError):
+                  time.sleep(0.25)
+          else:
+              raise RuntimeError("Server did not start")
+
+          prefix = "/api/v1.1"
+          token = request(prefix + "/auth/login",
+                          {"username": "admin1", "password": "admin1"})["token"]
+          common = {"contract_value_foreign_currency": 10000,
+                    "current_fx_rate": 90,
+                    "forecasted_volatility_percentage": 10}
+          direct = request(prefix + "/works/calc-individual",
+                           {**common, "mode": 1, "hedging_cost_percentage": 2}, token)
+          reverse = request(prefix + "/works/calc-individual",
+                            {**common, "mode": 2, "target_efficiency_percentage": 75}, token)
+          assert direct["efficiency_percentage"] == 80
+          assert direct["net_protection"] == 72000
+          assert reverse["hedging_cost_percentage"] == 2.5
+          assert reverse["efficiency_percentage"] == 75
+          result = request(prefix + "/admin/run-tests", token=token)
+          print("HTTP integration:", {k: result[k] for k in ("status", "total_tests", "passed", "failed")})
+          assert result["total_tests"] == result["passed"] == 53
+          assert result["failed"] == 0
+          PY
