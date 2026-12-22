@@ -88,7 +88,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --verbose --output-on-failure
 ```
 
-CTest запускает автономный файл `tests/test_variant_mine.cpp`: ожидаемый итог `TOTAL 33 PASSED 33 FAILED 0`. Сервер и база данных для этого не нужны. В [GitHub Actions](https://github.com/lejeje123/rest-r/actions) сборка и CTest автоматически выполняются на Linux, Windows и macOS. На Linux и macOS также проверяются HTTP-запросы к запущенному серверу, включая неправильные данные, авторизацию и 53 встроенных проверки.
+CTest запускает автономный файл `tests/test_variant_mine.cpp`: ожидаемый итог `TOTAL 33 PASSED 33 FAILED 0`. Сервер и база данных для этого не нужны. В [GitHub Actions](https://github.com/lejeje123/rest-r/actions) сборка и CTest автоматически выполняются на Linux и Windows. Дополнительно можно запустить workflow вручную кнопкой Run workflow — тогда проверка также выполняется на macOS. На Linux и при ручном запуске на macOS проверяются HTTP-запросы к запущенному серверу, включая неправильные данные, авторизацию и 53 встроенных проверки.
 
 На macOS/Linux сервер запускается командой `./build/rest_server`. Для Windows с Visual Studio (multi-config) — `./build/Release/rest_server.exe`, а с Ninja — `./build/rest_server.exe`. Сервер доступен только на локальном адресе `http://127.0.0.1:8080`. GitHub Actions выполняет проверки, но не размещает постоянно работающий сервер.
 

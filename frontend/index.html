@@ -312,7 +312,7 @@ Content-Type: application/json</textarea>
 </main>
 
 <script>
-const BASE = "http://localhost:8080";
+const BASE = "http://127.0.0.1:8080";
 const API  = BASE + "/api/v1.1";
 
 let token = localStorage.getItem("token") || "";
@@ -446,7 +446,8 @@ function copyField(elementId, btn) {
 }
 
 function buildCurl(method, url, body, token) {
-  const parts = [`curl.exe -X ${method} "${url}"`];
+  const curlCommand = /Windows/.test(navigator.userAgent) ? "curl.exe" : "curl";
+  const parts = [`${curlCommand} -X ${method} "${url}"`];
   parts.push(`-H "Content-Type: application/json"`);
   if (token) parts.push(`-H "Authorization: Bearer ${token}"`);
   if (body && method !== "GET") {
