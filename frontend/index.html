@@ -230,7 +230,8 @@
       <span>Индивидуальное задание</span><span class="arrow">▶</span>
     </header>
     <div class="items">
-      <button onclick="loadPreset('calc-ind')"><span class="method-tag post">POST</span>Расчёт по своему варианту</button>
+      <button onclick="loadPreset('calc-ind')"><span class="method-tag post">POST</span>Прямой расчёт хеджирования</button>
+      <button onclick="loadPreset('calc-ind-inverse')"><span class="method-tag post">POST</span>Обратный расчёт хеджирования</button>
       <button onclick="loadPreset('works-hist-ind')"><span class="method-tag get">GET</span>История по своему варианту</button>
     </div>
   </div>
@@ -352,11 +353,21 @@ const PRESETS = {
   "calc-ind": {
     method: "POST", url: API + "/works/calc-individual",
     body: JSON.stringify({
-      marketing_spend: 10000.0,
-      attributed_revenue: 25000.0,
-      agency_fee: 1500.0,
-      production_cost: 500.0,
-      period_days: 30
+      mode: 1,
+      contract_value_foreign_currency: 10000,
+      current_fx_rate: 90,
+      forecasted_volatility_percentage: 10,
+      hedging_cost_percentage: 2
+    }, null, 2)
+  },
+  "calc-ind-inverse": {
+    method: "POST", url: API + "/works/calc-individual",
+    body: JSON.stringify({
+      mode: 2,
+      contract_value_foreign_currency: 10000,
+      current_fx_rate: 90,
+      forecasted_volatility_percentage: 10,
+      target_efficiency_percentage: 75
     }, null, 2)
   },
   "works-hist-ind": {

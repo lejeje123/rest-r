@@ -1,4 +1,10 @@
-# Описание проекта (REST-API C++ RBAC)
+[![C++ Build and Tests](https://github.com/lejeje123/rest-r/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lejeje123/rest-r/actions/workflows/ci.yml)
+
+# Калькулятор эффективности хеджирования валютных рисков
+
+**Курсовая работа по программированию — Решетнев Дмитрий Андреевич, УИБО-04-25.**
+
+Учебный REST-API C++17 (RBAC), на основе проекта [mal-corp/rest-c](https://github.com/mal-corp/rest-c).
 
 Проект собирается **без внешних зависимостей** (кроме SQLite) и работает
 на Windows, Linux и macOS
@@ -7,7 +13,7 @@
 
 ## Индивидуальный модуль — калькулятор эффективности хеджирования валютных рисков
 
-Реализация варианта № 20: прямой и обратный расчёт, 33 собственных автотеста и 53 проверки через административный маршрут.
+Реализация на основе варианта № 20: прямая задача (эффективность хеджирования), обратная задача (предельная стоимость при заданной эффективности), 33 собственных автотеста и 53 проверки через административный маршрут.
 
 [Описание калькулятора, примеры запросов и команды тестирования](README_variant.md).
 
@@ -37,7 +43,11 @@
 ## Структура проекта
 
 ```
-REST-API/
+rest-r/
+├── .github/workflows/ci.yml              CI: сборка, CTest, HTTP-проверки
+├── tests/test_variant_mine.cpp          Запуск 33 автотестов
+├── README_variant.md                     Модель, примеры и ограничения
+├── frontend/index.html                   Редактор запросов к серверу
 ├── CMakeLists.txt                          Сборка
 ├── main.cpp                                Точка входа + middleware
 ├── README.md                               Этот файл
@@ -55,7 +65,9 @@ REST-API/
     │   │   └── stats.hpp                   Демо: статистика (как пример)
     │   └── individual/
     │       ├── task.hpp                    Каркас индивидуального задания (не трогать)
-    │       ├── variant_roi.hpp             Пример: ROMI/ROAS
+    │       ├── variant_roi.hpp             Исходный пример: ROMI/ROAS
+    │       ├── variant_mine.hpp            Калькулятор валютных рисков
+    │       ├── variant_tests.hpp           33 автономных проверки
     │       └── README.md                   ТЗ-Инструкция к выполнению
     │
     └── lib/
@@ -63,6 +75,34 @@ REST-API/
         └── sqlite_loader.hpp               Загрузчик SQLite
 ```
 
+
+---
+
+## Быстрая проверка проекта (CMake + CTest)
+
+```bash
+git clone https://github.com/lejeje123/rest-r.git
+cd rest-r
+cmake -S . -B build
+cmake --build build --config Release
+ctest --test-dir build -C Release --verbose --output-on-failure
+```
+
+CTest запускает автономный файл `tests/test_variant_mine.cpp`: ожидаемый итог `TOTAL 33 PASSED 33 FAILED 0`. Сервер и база данных для этого не нужны. В [GitHub Actions](https://github.com/lejeje123/rest-r/actions) сборка и CTest автоматически выполняются на Linux, Windows и macOS. На Linux и macOS также проверяются HTTP-запросы к запущенному серверу, включая неправильные данные, авторизацию и 53 встроенных проверки.
+
+На macOS/Linux сервер запускается командой `./build/rest_server`. Для Windows с Visual Studio (multi-config) — `./build/Release/rest_server.exe`, а с Ninja — `./build/rest_server.exe`. Сервер доступен только на локальном адресе `http://127.0.0.1:8080`. GitHub Actions выполняет проверки, но не размещает постоянно работающий сервер.
+
+Если на macOS нет CMake, используйте установленный Apple Clang из Xcode Command Line Tools:
+
+```bash
+mkdir -p build
+xcrun clang++ -std=c++17 -pthread main.cpp -lsqlite3 -o build/rest_server
+xcrun clang++ -std=c++17 -Wall -Wextra -pedantic tests/test_variant_mine.cpp -o build/test_variant
+./build/test_variant
+./build/rest_server
+```
+
+Для ручной проверки откройте `frontend/index.html` после запуска сервера, выполните вход как `user1`, выберите прямой или обратный расчёт и измените JSON. Неправильные диапазоны, пропущенные и лишние поля, неверный JSON должны отклоняться с HTTP 400. Проверка без токена — HTTP 401. Подробнее: [README_variant.md](README_variant.md).
 
 ---
 
@@ -132,7 +172,7 @@ cmake --build .
 | `user1`  | `user1`  | user    |
 
 
-### Web-коллекция для тестирования и работы: `frontend\index.html`
+### Веб-коллекция для тестирования и работы: `frontend/index.html`
 
 ---
 
@@ -208,7 +248,7 @@ Stop-Process -Name rest_server -Force
 Или измените порт в `main.cpp`:
 
 ```cpp
-svr.listen("0.0.0.0", 8081);
+svr.listen("127.0.0.1", 8081);
 ```
 
 ### 401 Unauthorized после логина

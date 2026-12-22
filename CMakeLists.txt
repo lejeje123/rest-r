@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.14)
 project(rest_c_server VERSION 1.0)
 
 # ----------------------------------------------------------------------------
@@ -29,4 +29,19 @@ else()
     # Linux / macOS: системная SQLite
     find_package(SQLite3 REQUIRED)
     target_link_libraries(rest_server PRIVATE SQLite3::SQLite3)
+endif()
+
+# Модульные тесты индивидуального задания. Сервер запускать не требуется.
+add_executable(test_variant_mine tests/test_variant_mine.cpp)
+enable_testing()
+add_test(NAME variant_mine_unit COMMAND test_variant_mine)
+
+if(MSVC)
+    target_compile_options(test_variant_mine PRIVATE /W4 /utf-8)
+    target_compile_options(rest_server PRIVATE /utf-8)
+else()
+    target_compile_options(test_variant_mine PRIVATE -Wall -Wextra -pedantic)
+endif()
+if(WIN32)
+    target_compile_definitions(rest_server PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

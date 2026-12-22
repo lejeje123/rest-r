@@ -1,4 +1,4 @@
-name: C++ build and tests
+name: C++ Build and Tests
 
 on:
   push:
@@ -10,23 +10,27 @@ permissions:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Install build dependencies
+      - name: Install build dependencies (Ubuntu)
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake g++ libsqlite3-dev
       - name: Build REST server
         run: |
           cmake -S . -B build
-          cmake --build build --parallel 2
-      - name: Run 33 individual tests
-        run: |
-          g++ -std=c++17 -Wall -Wextra -pedantic tests/test_variant_mine.cpp -o build/test_variant
-          ./build/test_variant
-      - name: Check HTTP calculations and 53 built-in tests
+          cmake --build build --config Release --parallel 2
+      - name: Run 33 individual tests through CTest
+        run: ctest --test-dir build -C Release --verbose --output-on-failure
+      - name: Check HTTP calculations, invalid inputs, roles and 53 built-in tests
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           # Start with a separate, temporary database on loopback.
@@ -37,7 +41,7 @@ jobs:
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           python3 - <<'PY'
-          import json, time, urllib.request
+          import json, time, urllib.request, urllib.error
 
           base = "http://127.0.0.1:8080"
 
@@ -45,10 +49,18 @@ jobs:
               headers = {"Content-Type": "application/json"}
               if token:
                   headers["Authorization"] = "Bearer " + token
-              data = None if body is None else json.dumps(body).encode()
+              data = None if body is None else (body.encode() if isinstance(body, str) else json.dumps(body).encode())
               req = urllib.request.Request(base + path, data=data, headers=headers)
               with urllib.request.urlopen(req, timeout=5) as response:
                   return json.load(response)
+
+          def expect_error(path, status, body=None, token=None):
+              try:
+                  request(path, body, token)
+              except urllib.error.HTTPError as error:
+                  assert error.code == status, (path, status, error.code)
+                  return
+              raise AssertionError((path, "expected HTTP", status))
 
           for attempt in range(40):
               try:
@@ -73,6 +85,39 @@ jobs:
           assert direct["net_protection"] == 72000
           assert reverse["hedging_cost_percentage"] == 2.5
           assert reverse["efficiency_percentage"] == 75
+          route = prefix + "/works/calc-individual"
+          valid_body = {**common, "mode": 1, "hedging_cost_percentage": 2}
+          user = request(prefix + "/auth/login",
+                         {"username": "user1", "password": "user1"})["token"]
+          # One valid request after every collection of invalid requests verifies recovery.
+          invalid = [
+              {**valid_body, "contract_value_foreign_currency": value}
+              for value in (0, -1, 1000000001)
+          ] + [
+              {**valid_body, "current_fx_rate": value}
+              for value in (0, 0.0001, 100001)
+          ] + [
+              {**valid_body, "forecasted_volatility_percentage": value}
+              for value in (0, 0.09, 201)
+          ] + [
+              {**valid_body, "hedging_cost_percentage": value}
+              for value in (-1, 51, "2", None, True)
+          ] + [
+              {**valid_body, "mode": 3},
+              {**valid_body, "extra": 1},
+              {**common, "mode": 2, "target_efficiency_percentage": -1},
+              {**common, "mode": 2, "target_efficiency_percentage": 101},
+              {}, [], '{"mode":1,}', '{"mode":1,"mode":2}',
+              '{"mode":1e999}', '{"mode":1}x', ' ' * 4097,
+          ]
+          for bad in invalid:
+              expect_error(route, 400, bad, user)
+          expect_error(route, 401, valid_body)
+          expect_error(route, 401, valid_body, "invalid-token")
+          expect_error(prefix + "/admin/run-tests", 403, token=user)
+          assert request(route, valid_body, user)["efficiency_percentage"] == 80
+          print("Invalid input HTTP 400 checks:", len(invalid), "passed")
+          print("Authorization and post-error recovery: passed")
           result = request(prefix + "/admin/run-tests", token=token)
           print("HTTP integration:", {k: result[k] for k in ("status", "total_tests", "passed", "failed")})
           assert result["total_tests"] == result["passed"] == 53
