@@ -3,6 +3,11 @@
 #include <utility>
 #include <vector>
 
+// Windows SDK may define the legacy macro near; keep the test helper portable.
+#ifdef near
+#undef near
+#endif
+
 namespace TaskVariant {
 
 inline bool near(double a, double b) {
